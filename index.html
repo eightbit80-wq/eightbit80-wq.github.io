@@ -1,0 +1,233 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <title>2017 Vehicle Fuel Economy</title>
+  <script src="https://d3js.org/d3.v7.min.js"></script>
+  <style>
+    body { font-family: sans-serif; margin: 40px; color: #222; }
+    h1 { font-size: 20px; margin-bottom: 4px; }
+    .subtitle { font-weight: normal; color: #666; font-size: 14px; margin-top: 0; }
+
+    #vis-nav { margin: 16px 0; }
+    #vis-nav a {
+      display: inline-block;
+      width: 26px; height: 26px; line-height: 26px;
+      text-align: center;
+      margin-right: 8px;
+      text-decoration: none;
+      color: #333;
+      border: 1px solid #999;
+      border-radius: 50%;
+    }
+    #vis-nav a.active { background: #333; color: #fff; border-color: #333; }
+
+    #annotation-steps { min-height: 46px; }
+    .annotation-step { display: none; }
+    .annotation-step.active { display: block; }
+    .annotation {
+      background: #eef1f5;
+      border-left: 4px solid #3b6ea5;
+      padding: 8px 12px;
+      margin-bottom: 10px;
+    }
+    .annotation h4 { margin: 0; font-weight: normal; font-size: 14px; }
+
+    #filters { margin-bottom: 14px; }
+    #filters label { margin-right: 16px; font-size: 13px; }
+
+    .axis path, .axis line { fill: none; stroke: #000; shape-rendering: crispEdges; }
+    .axis-label { font-size: 13px; fill: #444; }
+    .dot { stroke: #000; stroke-width: 0.5px; }
+    .legend text { font-size: 12px; }
+
+    #tooltip {
+      position: fixed;
+      display: none;
+      background: #222;
+      color: #fff;
+      padding: 6px 10px;
+      font-size: 12px;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="container">
+    <h1>Comparing Fuel efficiency between City and Highway. How do different fuel types alongside make contribute to fuel efficiency?</h1>
+    <h2 class="subtitle">Based on cars2017.csv.</h2>
+
+    <div id="vis-nav">
+      <a href="#" id="step1" class="step-link active">1</a>
+      <a href="#" id="step2" class="step-link">2</a>
+      <a href="#" id="step3" class="step-link">3</a>
+    </div>
+
+    <div id="annotation-steps">
+      <div class="annotation-step active" id="step1-annotation">
+        <div class="annotation"><h4>While there is a clear trend of electric cars being more efficient than gasoline and diesel, there may also be patterns with certain car makers and their relative performance across fuel types.</h4></div>
+      </div>
+      <div class="annotation-step" id="step2-annotation">
+        <div class="annotation"><h4>You can hover different points to see more information about each car or just get a closer look at their efficiency values.</h4></div>
+      </div>
+      <div class="annotation-step" id="step3-annotation">
+        <div class="annotation"><h4> The check boxes on the top of the chart can be used to filter data in the graph by fuel type.</h4></div>
+      </div>
+    </div>
+
+    <div id="filters"></div>
+
+    <div id="vis-canvas"></div>
+  </div>
+
+  <div id="tooltip"></div>
+
+<script>
+
+var carsData = [];
+
+function rowConvert(d) {
+  return {
+    make: d.Make,
+    fuel: d.Fuel,
+    cylinders: +d.EngineCylinders,
+    hwyMPG: +d.AverageHighwayMPG,
+    cityMPG: +d.AverageCityMPG
+  };
+}
+
+var margin = {top: 30, right: 120, bottom: 50, left: 70},
+    width = 900 - margin.left - margin.right,
+    height = 480 - margin.top - margin.bottom;
+
+var x = d3.scaleLinear().domain([0, 160]).range([0, width]);
+var y = d3.scaleLinear().domain([0, 135]).range([height, 0]);
+var color = d3.scaleOrdinal()
+    .domain(["Gasoline", "Diesel", "Electricity"])
+    .range(["#3b6ea5", "#c2703d", "#3f9142"]);
+
+var svg = d3.select("#vis-canvas").append("svg")
+    .attr("width", width + margin.left + margin.right)
+    .attr("height", height + margin.top + margin.bottom)
+  .append("g")
+    .attr("transform", "translate(" + margin.left + "," + margin.top + ")");
+
+// axis
+svg.append("g")
+    .attr("class", "axis")
+    .attr("transform", "translate(0," + height + ")")
+    .call(d3.axisBottom(x));
+
+svg.append("g")
+    .attr("class", "axis")
+    .call(d3.axisLeft(y));
+
+// axis labels
+svg.append("text")
+    .attr("class", "axis-label")
+    .attr("x", width / 2)
+    .attr("y", height + 40)
+    .style("text-anchor", "middle")
+    .text("City MPG / MPGe");
+
+svg.append("text")
+    .attr("class", "axis-label")
+    .attr("transform", "rotate(-90)")
+    .attr("x", -height / 2)
+    .attr("y", -50)
+    .style("text-anchor", "middle")
+    .text("Highway MPG / MPGe");
+
+// legend
+var legend = svg.selectAll(".legend")
+    .data(color.domain())
+  .enter().append("g")
+    .attr("class", "legend")
+    .attr("transform", function(d, i) { return "translate(" + (width + 20) + "," + (i * 20) + ")"; });
+
+legend.append("rect")
+    .attr("width", 12)
+    .attr("height", 12)
+    .style("fill", color);
+
+legend.append("text")
+    .attr("x", 18)
+    .attr("y", 10)
+    .text(function(d) { return d; });
+
+// scatterplot
+var selectedFuels = ["Gasoline", "Diesel", "Electricity"];
+
+
+d3.csv("cars2017.csv", rowConvert).then(function(data) {
+  carsData = data;
+
+  svg.selectAll(".dot")
+      .data(carsData)
+    .enter().append("circle")
+      .attr("class", "dot")
+      .attr("r", 6)
+      .attr("cx", function(d) { return x(d.cityMPG); })
+      .attr("cy", function(d) { return y(d.hwyMPG); })
+      .style("fill", function(d) { return color(d.fuel); })
+      .on("mouseover", function(event, d) {
+        d3.select("#tooltip")
+            .style("display", "block")
+            .html("<strong>" + d.make + "</strong><br>" + d.fuel + ", " +
+                  (d.cylinders === 0 ? "electric motor" : d.cylinders + "-cyl") + "<br>" +
+                  "City: " + d.cityMPG + " &middot; Hwy: " + d.hwyMPG);
+      })
+      .on("mousemove", function(event) {
+        d3.select("#tooltip")
+            .style("left", (event.clientX + 14) + "px")
+            .style("top", (event.clientY - 10) + "px");
+      })
+      .on("mouseout", function() {
+        d3.select("#tooltip").style("display", "none");
+      });
+
+  updateDots();
+})
+
+function updateDots() {
+  svg.selectAll(".dot")
+      .style("opacity", function(d) { return selectedFuels.indexOf(d.fuel) > -1 ? 0.85 : 0.05; })
+      .style("pointer-events", function(d) { return selectedFuels.indexOf(d.fuel) > -1 ? "auto" : "none"; });
+}
+
+
+color.domain().forEach(function(fuel) {
+  var label = d3.select("#filters").append("label");
+  label.append("input")
+      .attr("type", "checkbox")
+      .property("checked", true)
+      .on("change", function() {
+        var i = selectedFuels.indexOf(fuel);
+        if (this.checked && i === -1) selectedFuels.push(fuel);
+        if (!this.checked && i > -1) selectedFuels.splice(i, 1);
+        updateDots();
+      });
+  label.append("span").text(" " + fuel);
+});
+
+
+var steps = ["step1", "step2", "step3"];
+
+function showStep(step) {
+  steps.forEach(function(s) {
+    d3.select("#" + s).classed("active", s === step);
+    d3.select("#" + s + "-annotation").classed("active", s === step);
+  });
+}
+
+steps.forEach(function(step) {
+  d3.select("#" + step).on("click", function(event) {
+    event.preventDefault();
+    showStep(step);
+  });
+});
+
+showStep("step1");
+</script>
+</body>
+</html>
